@@ -45,6 +45,14 @@ jobs:
         print('injected')
         PY
 
+    - name: Enhance SEO
+      uses: noisystreet/noisystreet.github.io/.github/actions/seo@main
+      with:
+        root: '_build/html'
+        base-url: 'https://noisystreet.github.io/github_expert/'
+        site-name: 'GitHub 专家指南'
+        description: '从仓库管理、协作工作流到 GitHub Actions 自动化（CI/CD）的完整教程。'
+
     - name: Upload artifact
       uses: actions/upload-pages-artifact@v3
       with:
