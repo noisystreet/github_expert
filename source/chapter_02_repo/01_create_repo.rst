@@ -10,11 +10,11 @@
    
    GitHub 上有一些标志性仓库，展示了不同类型的项目：
    
-   - **torvalds/linux**：Linux 内核源码，全球最大的开源项目之一，超过 30,000 个贡献者
+   - **torvalds/linux**：Linux 内核源码，全球最大的开源项目之一，累计贡献者数以万计
    - **microsoft/vscode**：Visual Studio Code，最受欢迎的代码编辑器，超过 160,000 个 Star
    - **tensorflow/tensorflow**：Google 的机器学习框架，超过 180,000 个 Star
    - **github/gitignore**：各种语言的 .gitignore 模板集合，超过 150,000 个 Star
-   - **electron/electron**：跨平台桌面应用框架，Atom、VS Code 都基于它
+   - **electron/electron**：跨平台桌面应用框架，VS Code、Slack、Discord 的桌面客户端都基于它（Atom 也曾基于它，该项目已于 2022 年归档）
    
    这些仓库展示了 GitHub 的多样性：从操作系统到开发工具，从机器学习到实用模板。你的仓库可能就是下一个热门项目！
 

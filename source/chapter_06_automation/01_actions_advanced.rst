@@ -8,7 +8,7 @@ GitHub Actions 高级用法
    
    GitHub Actions 被众多知名项目使用：
    
-   - **Microsoft VS Code**：VS Code 使用 GitHub Actions 自动构建、测试、发布。每次提交触发测试，每次 Release 自动发布到市场。超过 1000 个工作流文件。
+   - **Microsoft VS Code**：VS Code 使用 GitHub Actions 自动构建、测试、发布。每次提交触发测试，每次 Release 自动发布到市场。它的 ``.github/workflows`` 目录下有几十个工作流，按平台和用途拆分。
    
    - **Google TensorFlow**：TensorFlow 使用 GitHub Actions 进行大规模测试。矩阵构建覆盖多个 Python 版本、多个操作系统，确保兼容性。
    

@@ -6,7 +6,7 @@ from datetime import datetime
 # -- Project information -----------------------------------------------------
 
 project = 'GitHub 专家指南'
-author = 'your_name'
+author = 'GitHub 专家指南'
 copyright = f'{datetime.now().year}, {author}'
 
 # The short X.Y version
@@ -66,5 +66,4 @@ source_suffix = {
 
 intersphinx_mapping = {
     'python': ('https://docs.python.org/3', None),
-    'git': ('https://git-scm.com/docs', None),
 }

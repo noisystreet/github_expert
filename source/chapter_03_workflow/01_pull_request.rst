@@ -8,19 +8,13 @@ Pull Request
 Pull Request（PR）解决了这个问题。它在合并前设置一个检查点：其他人审查你的代码，确认无误后才允许合并。
 
 .. tip::
-   **PR 的有趣案例**
+   **一个常见误解：Linux 内核不用 Pull Request**
    
-   GitHub 上有一些标志性的 PR，展示了协作的力量：
+   GitHub 上的 ``torvalds/linux`` 只是官方内核仓库的镜像。Linux 内核的真实开发流程走的是邮件列表（LKML）：补丁以纯文本形式通过 ``git send-email`` 发出，由各子系统维护者逐层用 Git 合并，最终由 Linus 打 Tag 发布。即使你向这个镜像仓库提了 PR 并被合并，改动也进不了内核主线。
    
-   - **Linux 内核 PR #1**：2011 年，Linux 内核迁移到 GitHub。第一个 PR 是 Linus Torvalds 亲自创建的，标题是 "Create a new branch 'master'"。这个 PR 只是初始化仓库，但成为历史性的标记。
+   这个例子说明了 PR 的定位：它是 GitHub 平台提供的协作机制，不是 Git 的机制。不同项目会按自身规模选择不同的方式——Linux 内核依赖邮件列表，Kubernetes 把 PR 规范单独写进 ``kubernetes/community`` 仓库的 ``contributors/guide/pull-requests.md``，Rust 则先在 ``rust-lang/rfcs`` 仓库讨论设计、通过后再提 PR 落地代码。
    
-   - **GitHub 的 PR #1**：GitHub 自己的仓库也有 PR。第一个 PR 是修复一个简单的样式问题。有趣的是，GitHub 的工程师用自己开发的工具协作开发 GitHub。
-   
-   - **React PR #1**：Facebook 的 React 框架在 2013 年开源。第一个 PR 是 "Initial commit"，包含 React 的核心代码。这个 PR 后来被引用为"历史性时刻"。
-   
-   - **最长的 PR 讨论**：某些 PR 的讨论可能持续几个月甚至几年。比如 Python 的某个 PR，讨论了 5 年才合并。这展示了开源协作的耐心和严谨。
-   
-   这些案例说明：PR 不仅是技术流程，也是社区文化的体现。
+   所以在向任何项目提 PR 之前，先读它的 ``CONTRIBUTING.md``，比直接点 "New pull request" 靠谱得多。
 
 这是一个协作机制，把"合并"变成"讨论+审查+合并"的完整流程。
 

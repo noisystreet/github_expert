@@ -40,7 +40,7 @@ GraphQL API 是灵活的查询语言。你指定需要的数据，API 返回精�
 
 示例：
 
-.. code-block:: json
+.. code-block:: graphql
 
    {
      repository(owner: "owner", name: "repo") {
@@ -482,7 +482,7 @@ GraphQL 是查询语言，一次请求获取多个资源。
 
 获取仓库信息和最近 Issue：
 
-.. code-block:: json
+.. code-block:: graphql
 
    {
      repository(owner: "owner", name: "repo") {
@@ -567,7 +567,7 @@ REST API 获取仓库信息和 Issue 需要两次请求：
 
 GraphQL API 一次请求：
 
-.. code-block:: json
+.. code-block:: graphql
 
    {
      repository(owner: "owner", name: "repo") {

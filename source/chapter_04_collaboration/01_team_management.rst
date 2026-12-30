@@ -46,6 +46,27 @@ GitHub 提供了两种协作模式：个人仓库的协作者模式，和组织�
 
 创建组织：GitHub 主页右上角 "+" → "New organization"。填写组织名称，邀请成员。
 
+创建组织只能在网页完成——组织必须绑定结算主体，涉及付费信息。但组织建好之后，成员和团队的管理可以完全交给命令行。这类操作没有包装成 ``gh org`` 子命令，而是直接走 ``gh api``：
+
+.. code-block:: bash
+
+   # 列出组织成员
+   gh api orgs/acme-inc/members --jq '.[].login'
+
+   # 列出组织里的团队
+   gh api orgs/acme-inc/teams --jq '.[].slug'
+
+   # 把用户加入 frontend 团队
+   gh api -X PUT orgs/acme-inc/teams/frontend/memberships/alice -f role=member
+
+   # 把整个 frontend 团队授予仓库的 Write 权限
+   gh api -X PUT orgs/acme-inc/teams/frontend/repos/acme-inc/web-app \
+     -f permission=push
+
+最后一条里的 ``permission=push`` 值得留意：API 用 ``pull``、``triage``、``push``、``maintain``、``admin`` 这套取值，对应界面上的 Read、Triage、Write、Maintain、Admin。名字对不上是第一次用 API 时最常见的坑。
+
+批量导入成员时，命令行的优势更明显——网页只能一个个邀请，``gh api`` 可以配合 ``xargs`` 一次处理整个名单。
+
 组织的管理层级：
 
 - **Owners**：组织所有者，可以管理成员、创建仓库、设置权限
@@ -75,6 +96,19 @@ GitHub 提供了两种协作模式：个人仓库的协作者模式，和组织�
 **权限继承**
 
 团队可以嵌套。比如 "engineering" 团队包含 "frontend" 和 "backend" 子团队。父团队的权限会被子团队继承。
+
+.. mermaid::
+
+   graph TD
+       Org["组织 acme-inc"] --> Eng["engineering<br/>仓库权限：Read"]
+       Eng --> FE["frontend 子团队<br/>仓库权限：Write"]
+       Eng --> BE["backend 子团队<br/>仓库权限：Write"]
+       Eng --> Repo["仓库 web-app"]
+       FE -->|"继承 Read，叠加 Write"| Repo
+       BE -->|"继承 Read，叠加 Write"| Repo
+       Repo --> Result["frontend 成员最终权限：Write"]
+
+这张图说明了一件事：权限是层层累加出来的，不是选一个最高的。frontend 成员从父团队继承了 Read，从自己的子团队拿到 Write，两者叠加后以更高的那个为准。反过来说，如果你想收回某个人的权限，只把他从子团队移除是不够的——只要还在父团队里，继承来的权限依然有效。
 
 这种结构适合大型组织。顶层 "engineering" 团队有 Read 权限，"frontend" 子团队有 Write 权限。这样 frontend 成员既能访问所有 engineering 仓库，又能推送 frontend 相关仓库。
 
@@ -107,11 +141,35 @@ Projects 是任务看板，类似 Trello。可以创建列（如 "To do"、"In p
 
 项目可以关联多个仓库，适合跨仓库的项目管理。
 
+新版 Projects 也支持命令行，可以把看板接进自动化流程：
+
+.. code-block:: bash
+
+   # 列出组织下的所有项目
+   gh project list --owner acme-inc
+
+   # 把某个 Issue 加入项目看板
+   gh project item-add 1 --owner acme-inc \
+     --url https://github.com/acme-inc/web-app/issues/42
+
+``gh project`` 操作的是新版 Projects（Projects v2）。仓库页里那种老式看板没有 API，只有新版才有——这正是 GitHub 推动 v2 的根本原因：只有能被程序操作的东西，才谈得上自动化。
+
 **Milestones（里程碑）**
 
 里程碑是时间节点，标记项目的阶段性目标。比如 "v1.0 Release"、"Beta Testing"。
 
 创建里程碑：Issue 页面 → "Milestones" → "New milestone"。填写标题、描述、截止日期。
+
+里程碑没有专门的 gh 子命令，需要用 REST 接口创建：
+
+.. code-block:: bash
+
+   gh api repos/acme-inc/web-app/milestones \
+     -f title="v1.0" \
+     -f description="首个正式版本" \
+     -f due_on="2026-03-31T00:00:00Z"
+
+``due_on`` 必须是 ISO 8601 格式的 UTC 时间，写 "2026-03-31" 会被拒绝。创建完成后，可以用 ``gh issue list --milestone "v1.0"`` 查这个里程碑下的所有 Issue。
 
 里程碑的用途：
 
@@ -133,6 +191,50 @@ Projects 是任务看板，类似 Trello。可以创建列（如 "To do"、"In p
 - 范围：frontend、backend、testing
 
 标签帮助快速筛选 Issue。比如查看所有 "bug" 标签的 Issue，了解待修复的问题。
+
+标签和里程碑都可以用命令行维护，省去在网页里逐个点：
+
+.. code-block:: bash
+
+   # 批量创建标签
+   gh label create "priority-high" --color d93f0b --description "本周必须处理"
+   gh label create "blocked" --color 000000 --description "等待外部依赖"
+
+   # 查看仓库现有标签
+   gh label list --limit 50
+
+把审查责任写进仓库：CODEOWNERS
+----------------------------------
+
+前面讲的权限决定"谁能推代码"，但没有解决"谁来审代码"。项目一大，PR 要么被随意指派，要么无人认领。
+
+CODEOWNERS 文件把审查责任固定下来：PR 改动的文件路径匹配到谁，GitHub 就自动请求谁担任审查者。
+
+文件可以放在三个位置之一，GitHub 按顺序取第一个找到的：``.github/CODEOWNERS``、仓库根目录的 ``CODEOWNERS``、``docs/CODEOWNERS``。推荐放在 ``.github/`` 下，和 Issue 模板、工作流配置放在一起，查找方便。
+
+.. code-block:: text
+
+   # 兜底规则：所有文件的默认审查者
+   *                       @acme-inc/core-team
+
+   # 后端代码由后端团队审查
+   /src/backend/           @acme-inc/backend-team
+
+   # 文档由技术写作负责，同时知会核心团队
+   /docs/                  @acme-inc/docs-team @tech-writer
+
+   # 工作流与构建脚本的改动必须经过核心团队
+   /.github/workflows/     @acme-inc/core-team
+   Makefile                @acme-inc/core-team
+
+规则从文件底部往上匹配，最后匹配到的那条生效。所以通用规则 ``*`` 要写在最上面，越具体的路径越靠下。这和多数配置文件的直觉相反，也是 CODEOWNERS 最常踩的坑：把 ``*`` 写在最后，等于让所有规则形同虚设。
+
+写完还不算生效。必须在分支保护（或 Rulesets）里勾选 "Require review from Code Owners"，CODEOWNERS 才有强制力——它本身只负责"请求谁来审"，不负责"必须谁批准"。
+
+.. tip::
+   **为什么建议一开始就配**
+
+   团队长到十几个人再补 CODEOWNERS，历史 PR 的审查归属已经乱了，只能靠记忆还原。项目初始化时先写下 ``* @your-name``，之后随团队拆分逐步细化，成本几乎为零。
 
 团队协作的最佳实践
 ------------------

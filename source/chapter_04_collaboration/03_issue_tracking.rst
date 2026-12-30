@@ -166,6 +166,106 @@ GitHub 支持 Issue 模板，规范化 Issue 内容。在仓库创建 ``.github/
 
 使用模板确保每个 Issue 都包含必要信息，减少无效 Issue。
 
+front matter 里的四行元信息各有用途，最容易被漏掉：``name`` 决定模板在列表里的显示名，``about`` 是它下面的一行说明，``title`` 预填标题前缀，``labels`` 会在创建时自动打上标签、``assignees`` 自动指派。少写 ``labels``，模板就只是个空壳，分类还得人工补一遍。
+
+**Issue 表单：比 Markdown 模板更硬的办法**
+
+Markdown 模板有个绕不过去的缺陷：用户可以把必填项删掉、可以写"同上"、可以贴一整屏日志，模板约束不了任何人。GitHub 后来推出 Issue Forms，用 YAML 描述字段，渲染成真正的表单控件，必填项不填就无法提交。
+
+.. code-block:: yaml
+
+   # .github/ISSUE_TEMPLATE/bug_report.yml
+   name: Bug 报告
+   description: 报告一个可以复现的问题
+   title: "[Bug] "
+   labels: ["bug", "needs-triage"]
+   body:
+     - type: markdown
+       attributes:
+         value: |
+           提交前请先搜索已有 Issue，重复报告会被关闭。
+
+     - type: textarea
+       id: steps
+       attributes:
+         label: 复现步骤
+         description: 请写出能让维护者复现问题的完整步骤
+         placeholder: |
+           1. 打开设置页
+           2. 点击导出
+           3. 页面白屏
+       validations:
+         required: true
+
+     - type: textarea
+       id: expected
+       attributes:
+         label: 预期行为
+       validations:
+         required: true
+
+     - type: input
+       id: version
+       attributes:
+         label: 应用版本
+         placeholder: v2.1.0
+       validations:
+         required: true
+
+     - type: dropdown
+       id: os
+       attributes:
+         label: 操作系统
+         options:
+           - macOS
+           - Windows
+           - Linux
+       validations:
+         required: true
+
+     - type: checkboxes
+       id: precheck
+       attributes:
+         label: 提交前确认
+         options:
+           - label: 我已搜索过现有 Issue
+             required: true
+
+字段类型怎么选，直接决定表单收集到的信息质量：
+
+.. list-table:: Issue Forms 常用字段类型
+   :widths: 18 82
+   :header-rows: 1
+
+   * - 类型
+     - 适用场景
+   * - ``markdown``
+     - 静态说明文字，不收集输入，用来写提交须知
+   * - ``input``
+     - 单行文本，适合版本号、链接
+   * - ``textarea``
+     - 多行文本，适合复现步骤与日志；配合 ``render`` 参数还能给内容加语法高亮
+   * - ``dropdown``
+     - 从固定选项里单选，适合操作系统、严重程度
+   * - ``checkboxes``
+     - 多选确认项，适合"我已阅读贡献指南"这类前置条件
+
+``validations: required: true`` 是表单与 Markdown 模板的本质差异：前者在提交入口就把不完整的报告拦下来，后者只是礼貌地提醒。
+
+**模板选择页本身的配置**
+
+``.github/ISSUE_TEMPLATE/config.yml`` 控制的是"选择模板"这个页面，而不是某个模板：
+
+.. code-block:: yaml
+
+   blank_issues_enabled: false
+   contact_links:
+     - name: 使用问题请到 Discussions
+       url: https://github.com/acme-inc/web-app/discussions
+       about: 本仓库只处理可复现的 Bug 与功能建议
+
+``blank_issues_enabled: false`` 会关掉 "Open a blank issue" 这个入口。这一行看似不起眼，实际能过滤掉大量没头没尾的提问——用户必须走表单，至少得把必填项填完。
+
 Issue 的管理
 ------------
 
@@ -218,9 +318,44 @@ Issue 可以分配给团队成员。Issue 页面右侧 "Assignees" 选择框。
 - 功能建议分配给负责开发的成员
 - 不确定的 Issue 先不分配，讨论后再分配
 
+**用命令行管理 Issue**
+
+单个 Issue 在网页里处理最方便，成批操作交给 ``gh`` 快得多：
+
+.. code-block:: bash
+
+   # 只看带 bug 标签、还没人认领的 Issue
+   gh issue list --search "is:open label:bug no:assignee"
+
+   # 用搜索语法筛选：所有无人负责、按创建时间正序排列的 open Issue
+   gh issue list --search "is:open no:assignee sort:created-asc"
+
+   # 批量给前 10 个 bug Issue 加上 needs-triage 标签
+   gh issue list --search "is:open label:bug" --limit 10 \
+     --json number --jq '.[].number' \
+     | xargs -I{} gh issue edit {} --add-label needs-triage
+
+``--search`` 用的是 GitHub 的搜索语法，比一堆 ``--label``、``--author`` 参数组合起来灵活得多。比如要找出"一周内没人动过的 open Issue"：
+
+.. code-block:: bash
+
+   gh issue list --search "is:open updated:<$(date -d '7 days ago' +%Y-%m-%d)"
+
+这句在 Linux 的 GNU date 下有效，macOS 的 BSD date 得写成 ``date -v-7d``。跨平台脚本里最好把日期先算进变量，省得两边语法打架。
+
 **Issue 关闭**
 
-Issue 有两种状态：Open（待处理）和 Closed（已处理）。
+Issue 有两种状态：Open（待处理）和 Closed（已处理），中间还会经历讨论、打标签、指派等环节。把整个流转画出来，就能看清哪些操作是可逆的：
+
+.. mermaid::
+
+   stateDiagram-v2
+       [*] --> Open: 创建 Issue
+       Open --> Open: 讨论 / 打标签 / 指派 / 加入里程碑
+       Open --> Closed: 修复完成（completed）
+       Open --> Closed: 不予处理（not planned）
+       Closed --> Open: 重新打开
+       Closed --> [*]
 
 关闭 Issue 的情况：
 
@@ -229,7 +364,11 @@ Issue 有两种状态：Open（待处理）和 Closed（已处理）。
 - Issue 无效（重复报告、无法复现）
 - 功能建议被拒绝
 
-关闭 Issue 时可以添加评论，说明关闭原因。
+关闭时 GitHub 要求选一个原因：**completed** 或 **not planned**。前者表示"做完了"，后者表示"不打算做"。这个区分不是装饰——它会影响仓库的 Issue 完成率统计，也会影响用 ``is:unplanned`` 搜索时能否筛出被搁置的需求。
+
+关闭 Issue 时可以添加评论，说明关闭原因。哪怕结论是"不做"，也值得写一句为什么，下一个人遇到同样问题时就不用重新提案一遍。
+
+注意 Closed 不是终点。Issue 可以随时重新打开，也可以被转移到另一个仓库（Transfer）。这一点和 PR 不同：PR 一旦关闭再打开，审查记录会变得混乱，而 Issue 的讨论记录完整保留。
 
 Issue 与代码的关联
 ------------------
@@ -238,21 +377,32 @@ Issue 可以关联 PR、提交、其他 Issue。
 
 **自动关闭 Issue**
 
-PR 合并时自动关闭 Issue：
+PR 描述里写一行关键字，合并后 Issue 就会自动关闭：
 
-::
+.. code-block:: text
 
-   PR 描述中写：
    Fixes #123
-   
-   PR 合并后，Issue #123 自动关闭。
 
-其他格式：
+可用的关键字不止一个。GitHub 识别下面任意一种写法加编号：
 
-- ``Fixes #123`` 或 ``Closes #123``：合并后关闭 Issue
-- ``Related to #123``：关联但不关闭
+.. list-table::
+   :widths: 38 62
+   :header-rows: 1
 
-这个功能让 Issue 与代码改动关联，方便追踪。
+   * - 写法
+     - 效果
+   * - ``Fixes #123``
+     - 合并后关闭 Issue #123
+   * - ``Closes #123``
+     - 同上，最常用
+   * - ``Resolves #123``
+     - 同上
+   * - ``Fixes owner/repo#123``
+     - 关闭其他仓库的 Issue，需要相应权限
+   * - ``Related to #123``
+     - 只建立引用关系，不关闭
+
+关键字不区分大小写，但必须和编号同时出现。写在 PR 描述或 commit message 里都有效，写在 PR 标题里则无效——这一条只有试过的人才知道。
 
 **Issue 引用**
 
@@ -310,6 +460,17 @@ Issue 讨论应该聚焦问题，避免：
 - 重复信息（精简表达）
 
 如果讨论过长，维护者可以总结结论，关闭讨论。
+
+**把讨论升级或迁移**
+
+Issue 热到一定程度，往往需要更进一步的处理。GitHub 提供了几个动作，各有适用场景：
+
+- **Convert to discussion**：把 Issue 转成 Discussions 里的讨论帖。适合既不构成 Bug、也不是具体功能需求，而是开放式话题的情况。转换后原 Issue 关闭，评论完整迁移，但链接会变成新的讨论地址。
+- **Transfer issue**：转移到更合适的仓库。跨仓库的项目经常遇到用户报错了地方，转移比让他重开一个省事得多。
+- **Pin issue**：置顶到 Issue 列表顶部。适合"常见问题""已知问题汇总"这类需要长期可见的条目。
+- **Lock conversation**：锁定评论。只在讨论已经失控时使用——锁了之后任何人都不能再回复，包括你自己。
+
+这几个动作要么不可逆、要么会让链接失效，动手前先想想有没有更轻的替代方案，比如加个标签、改个标题、或者写一条总结性评论。
 
 Issue 的最佳实践
 ----------------

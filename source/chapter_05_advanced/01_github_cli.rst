@@ -6,21 +6,20 @@ GitHub CLI
 GitHub CLI（命令行工具）让你在终端中完成 GitHub 操作：创建仓库、提交 PR、查看 Issue、触发工作流……无需离开终端，效率大幅提升。
 
 .. tip::
-   **CLI 的实际应用**
+   **CLI 在真实工作流中的位置**
    
-   很多团队用 GitHub CLI 构建自动化流程：
+   ``gh`` 本身是开源的（仓库 ``cli/cli``），它的发布流程就用 ``gh release`` 完成；GitHub 官方还提供了 ``cli/cli-action``，让 Actions 工作流里可以直接调用 ``gh``。
    
-   - **发布流程**：某团队使用 ``gh release create`` 自动化发布。推送 Tag 后，CLI 自动创建 Release，上传产物，通知团队。
-   
-   - **Issue 管理**：某公司用 CLI 批量创建 Issue。每周自动创建维护任务 Issue，分配给团队成员。
-   
-   - **CI/CD 增强**：某项目在 GitHub Actions 中使用 CLI。工作流完成后，CLI 自动创建 PR 描述，通知审查者。
-   
-   - **个人效率**：开发者用 CLI 快速查看 PR 状态。``gh pr list`` 一秒查看所有待审查的 PR，无需打开浏览器。
-   
-   CLI 把 GitHub 操作融入日常工作流，让自动化成为常态。
+   真正拉开差距的是 ``gh api`` 这个子命令。它把 REST 和 GraphQL 两套 API 收进同一个入口，再配合 ``--jq`` 过滤字段，很多"批量处理几十个仓库"的需求，用网页点一上午，一行命令几分钟就完了。本章最后一节会专门展开这个用法。
 
-效率大幅提升。
+网页与 CLI 的分工
+-----------------
+
+学 CLI 之前先想清楚一件事：它替代的不是网页，而是网页里那些重复动作。
+
+有一类操作网页更快：翻别人仓库的 README、看带截图的讨论、在 diff 里逐行挑毛病——图形界面能同时呈现上下文，键盘反而绕远路。另一类操作 CLI 快得多：同一个动作要重复几十次（给一批 Issue 打标签）、要塞进脚本或 CI、或者需要机器可读的精确输出（``--json``）。
+
+判断标准很简单：这件事你会做第二遍吗？答案是"会"，就把它写成命令。
 
 GitHub CLI 的优势
 -----------------
@@ -58,7 +57,7 @@ CLI 与 Git 命令无缝衔接。在 Git 工作流中穿插 GitHub 操作，无�
 
 **跨平台**
 
-CLI 支持 macOS、Linux、Windows、 FreeBSD。无论你用什么操作系统，都能使用。
+CLI 支持 macOS、Linux、Windows 和 FreeBSD。无论你用什么操作系统，都能使用。
 
 安装与认证
 ----------
@@ -109,7 +108,7 @@ Windows 使用 winget：
 
 CLI 会询问：
 
-1. **GitHub 财户类型**：GitHub.com 或 GitHub Enterprise
+1. **GitHub 账户类型**：GitHub.com 或 GitHub Enterprise
 2. **认证方式**：HTTPS 或 SSH
 3. **登录方式**：浏览器或 Token
 
@@ -154,7 +153,7 @@ CLI 会：
 
 - 在 GitHub 创建仓库
 - 添加 Git remote（origin）
-- 掐送本地代码到 GitHub
+- 推送本地代码到 GitHub
 
 其他选项：
 
@@ -237,15 +236,17 @@ CLI 会询问：
 
    gh pr create --title "Fix login bug" --body "Description" --base main --head feature/login-fix
 
-**从 Issue 创建 PR**
+**用已有信息自动填表**
 
-Issue 可以直接转为 PR：
+不是所有 PR 都要手写标题正文。如果分支上的提交信息已经写清楚了，可以让 CLI 直接取用：
 
 .. code-block:: bash
 
    gh pr create --fill
 
-``--fill`` 会从当前分支名推断 PR 标题和正文。如果分支名是 ``fix-login-bug-123``，PR 标题会是 "Fix login bug"，并关联 Issue #123。
+``--fill`` 会取当前分支最近一次提交的标题作为 PR 标题、正文作为 PR 描述。如果你希望 PR 合并时自动关闭对应 Issue，在描述里写 ``Closes #123``——GitHub 会识别 ``close``、``closes``、``fix``、``fixes``、``resolve``、``resolves`` 加编号这几种关键字，PR 合并后 Issue 自动关闭。
+
+如果分支是用 ``gh issue develop 123 --checkout`` 从 Issue 派生出来的，编号关系会被 CLI 自动带上，连 ``Closes`` 都不用手写。
 
 **查看 PR**
 
@@ -297,6 +298,20 @@ Issue 可以直接转为 PR：
 .. code-block:: bash
 
    gh pr view 123 --web
+
+**检出 PR 到本地**
+
+审查别人的 PR 时，最省事的做法是不手动配 remote，直接让 CLI 检出一个关联分支：
+
+.. code-block:: bash
+
+   gh pr checkout 123
+
+命令会自动拉取 PR 的源分支并切换过去，之后你就能在本地跑测试、改代码。审查完切回来：
+
+.. code-block:: bash
+
+   git checkout main
 
 **审查 PR**
 
@@ -397,7 +412,7 @@ CLI 会询问标题、正文、标签、分配人。
 
    gh issue close 10
 
-** reopened Issue**
+**重新打开 Issue**
 
 .. code-block:: bash
 
@@ -593,14 +608,18 @@ CLI 输出可以格式化：
 
 .. code-block:: bash
 
-   gh pr list --json title,state,author
+   gh pr list --json number,title,state,author
    # 输出 JSON：
-   # [{"title":"Fix bug","state":"OPEN","author":{"login":"user"}}]
+   # [{"title":"Fix bug","state":"OPEN","number":123,"author":{"login":"user"}}]
 
-   gh pr list --csv
-   # 输出 CSV：
-   # number,title,state,author
-   # 123,Fix bug,OPEN,user
+需要表格或 CSV 时，用 ``--jq`` 里的 ``@csv`` 转换：
+
+.. code-block:: bash
+
+   gh pr list --json number,title,state --jq -r '.[] | [.number, .title, .state] | @csv'
+   # 输出：
+   # 123,"Fix bug","OPEN"
+   # 124,"Add feature","OPEN"
 
 用 jq 处理 JSON 输出：
 
@@ -611,7 +630,31 @@ CLI 输出可以格式化：
 从 CLI 到 API
 -------------
 
-CLI 覆盖了大部分 GitHub 操作。但对于更复杂的场景，需要使用 GitHub API。
+CLI 覆盖了大部分日常操作，但总有它没提供命令的情况。这时不必立刻去写 Python，``gh api`` 可以直接打任意 REST 或 GraphQL 接口。
+
+REST 接口的路径直接接在命令后面：
+
+.. code-block:: bash
+
+   # 列出当前登录用户的全部仓库（自动翻页）
+   gh api user/repos --paginate -q '.[].full_name'
+
+   # 给某个 Issue 添加标签
+   gh api repos/owner/repo/issues/123/labels -f 'labels[]=bug'
+
+GraphQL 需要显式指定端点，用 ``-f`` 传变量：
+
+.. code-block:: bash
+
+   gh api graphql -f query='
+     query($owner: String!, $name: String!) {
+       repository(owner: $owner, name: $name) {
+         stargazerCount
+         issues(states: OPEN) { totalCount }
+       }
+     }' -F owner=owner -F name=repo
+
+三个细节决定 ``gh api`` 好不好用：``-f`` 传字符串，``-F`` 会尝试解析成数字或布尔；``--paginate`` 自动翻页取全量；``-q`` 是 ``--jq`` 的缩写，用来从响应里挑字段。
 
 CLI 本质上是 API 的命令行封装。理解 API 能让你：
 
